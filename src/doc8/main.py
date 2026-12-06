@@ -179,11 +179,12 @@ def fetch_checks(cfg, check_entry_points):
     ]
     extension_cfg = cfg.copy()
     for entry in check_entry_points:
+        # A third-party check that fails to load must not disable other checks.
         try:
             loaded.append(entry.load()(extension_cfg))
         except AssertionError:  # noqa: PERF203 - isolate failures by entry point
             raise
-        except Exception as exc:
+        except Exception as exc:  # pylint: disable=broad-exception-caught
             LOG.error(  # noqa: TRY400 - only print a traceback in verbose mode
                 "Could not load %r: %s",
                 entry.name,

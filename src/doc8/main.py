@@ -34,6 +34,7 @@ import configparser
 import logging
 import os
 import sys
+from importlib.metadata import entry_points
 
 try:
     # py3.11+
@@ -42,11 +43,10 @@ except ImportError:
     # py3.10 or older
     from tomli import load as toml_load  # type: ignore[no-redef]
 
-from stevedore import extension
-
 from doc8 import checks, utils, version
 from doc8 import parser as file_parser
 
+LOG = logging.getLogger(__name__)
 FILE_PATTERNS = [".rst", ".txt"]
 MAX_LINE_LENGTH = 79
 CONFIG_FILENAMES = [
@@ -168,8 +168,8 @@ def extract_config(args):
     return cfg
 
 
-def fetch_checks(cfg):
-    base = [
+def fetch_checks(cfg, check_entry_points):
+    loaded = [
         checks.CheckValidity(cfg),
         checks.CheckTrailingWhitespace(cfg),
         checks.CheckIndentationNoTab(cfg),
@@ -177,15 +177,20 @@ def fetch_checks(cfg):
         checks.CheckMaxLineLength(cfg),
         checks.CheckNewlineEndOfFile(cfg),
     ]
-    mgr = extension.ExtensionManager(
-        namespace="doc8.extension.check",
-        invoke_on_load=True,
-        invoke_args=(cfg.copy(),),
-    )
-    addons = []
-    for e in mgr:
-        addons.append(e.obj)
-    return base + addons
+    extension_cfg = cfg.copy()
+    for entry in check_entry_points:
+        try:
+            loaded.append(entry.load()(extension_cfg))
+        except AssertionError:  # noqa: PERF203 - isolate failures by entry point
+            raise
+        except Exception as exc:
+            LOG.error(  # noqa: TRY400 - only print a traceback in verbose mode
+                "Could not load %r: %s",
+                entry.name,
+                exc,
+                exc_info=LOG.isEnabledFor(logging.DEBUG),
+            )
+    return loaded
 
 
 def setup_logging(verbose):
@@ -240,13 +245,14 @@ def validate(cfg, files, result=None):
         os.path.abspath(file_path): ignore_codes
         for file_path, ignore_codes in ignore_targeted.items()
     }
+    check_entry_points = entry_points(group="doc8.extension.check")
     while files:
         f = files.popleft()
         if cfg.get("verbose"):
             print("Validating %s" % f)
         targeted_ignoreables = set(ignore_targeted.get(f.filename, set()))
         targeted_ignoreables.update(ignoreables)
-        for c in fetch_checks(cfg):
+        for c in fetch_checks(cfg, check_entry_points):
             check_name = ".".join([c.__class__.__module__, c.__class__.__name__])
             error_counts.setdefault(check_name, 0)
             try:

@@ -3,8 +3,11 @@ import shutil
 import sys
 import unittest
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
 
+from doc8.checks import CheckTrailingWhitespace
 from doc8.main import doc8, from_toml, main
 
 # Location to create test files
@@ -213,6 +216,36 @@ class TestApi(unittest.TestCase):
             self.assertEqual(out.getvalue(), "")
             self.assertEqual(err.getvalue(), "")
         self.assertEqual(result.total_errors, 2)
+
+
+class ExtensionCheck(CheckTrailingWhitespace):
+    """A third-party check with its own name in the report."""
+
+
+class TestExtensions(unittest.TestCase):
+    def test_broken_entry_point_does_not_prevent_other_checks(self):
+        with TemporaryDirectory() as tmp:
+            dist = Path(tmp) / "example-1.0.dist-info"
+            dist.mkdir()
+            (dist / "METADATA").write_text(
+                "Name: example\nVersion: 1.0\n",
+                encoding="utf-8",
+            )
+            (dist / "entry_points.txt").write_text(
+                "[doc8.extension.check]\n"
+                "broken = no_such_doc8_check:Check\n"
+                f"working = {__name__}:ExtensionCheck\n",
+                encoding="utf-8",
+            )
+            source = Path(tmp) / "input.rst"
+            source.write_bytes(b"Trailing space \n")
+
+            with patch.object(sys, "path", [tmp, *sys.path]), self.assertLogs() as logs:
+                result = doc8(paths=[str(source)])
+
+        self.assertEqual(result.error_counts["doc8.checks.CheckTrailingWhitespace"], 1)
+        self.assertEqual(result.error_counts[f"{__name__}.ExtensionCheck"], 1)
+        self.assertIn("Could not load 'broken'", "\n".join(logs.output))
 
 
 class TestArguments(unittest.TestCase):

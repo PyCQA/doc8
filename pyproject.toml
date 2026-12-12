@@ -25,9 +25,7 @@ classifiers = [
   "Topic :: Utilities"
 ]
 dependencies = [
-  # Ceiled due to DeprecationWarning: The frontend.OptionParser class will be
-  # replaced by a subclass of argparse.ArgumentParser in Docutils 0.21 or later.
-  "docutils>=0.19,<=0.21.2",
+  "docutils>=0.19,<0.24",
   "restructuredtext-lint>=0.7",
   "stevedore",
   "tomli; python_version < '3.11'",
@@ -123,8 +121,10 @@ output-format = "colorized"
 [tool.pytest]
 filterwarnings = [
   "error",
-  # docutils planned change in 0.21 without clear solution yet
-  "ignore:The frontend.*:DeprecationWarning"
+  # restructuredtext-lint still uses these deprecated Docutils APIs.
+  "ignore:The frontend.*:DeprecationWarning",
+  "ignore:`Publisher[.]set_components\\(\\)` will be removed:PendingDeprecationWarning:restructuredtext_lint[.]lint",
+  'ignore:Argument "parser_name" will be removed:PendingDeprecationWarning:docutils[.]core'
 ]
 
 [tool.ruff]

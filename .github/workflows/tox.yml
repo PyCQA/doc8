@@ -23,32 +23,30 @@ env:
   PY_COLORS: 1
 
 jobs:
-  prepare:
-    name: prepare
-    runs-on: ubuntu-24.04
-    outputs:
-      matrix: ${{ steps.generate_matrix.outputs.matrix }}
-    steps:
-      - name: Determine matrix
-        id: generate_matrix
-        uses: coactions/dynamic-matrix@v4
-        with:
-          min_python: "3.10"
-          max_python: "3.14"
-          default_python: "3.10"
-          other_names: |
-            lint
-            packaging
-            docs
   build:
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os || 'ubuntu-24.04' }}
-    needs:
-      - prepare
+    runs-on: ubuntu-24.04
 
     strategy:
       fail-fast: false
-      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+      matrix:
+        include:
+          - name: py310
+            python-version: "3.10"
+          - name: py311
+            python-version: "3.11"
+          - name: py312
+            python-version: "3.12"
+          - name: py313
+            python-version: "3.13"
+          - name: py314
+            python-version: "3.14"
+          - name: lint
+            python-version: "3.13"
+          - name: packaging
+            python-version: "3.10"
+          - name: docs
+            python-version: "3.10"
 
     steps:
       - uses: actions/checkout@v4
@@ -64,13 +62,11 @@ jobs:
             ~/.cache/pre-commit
           key: pre-commit-${{ matrix.name }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      - name: Set up Python ${{ matrix.python_version || '3.10' }}
-        if: "!contains(matrix.shell, 'wsl')"
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           cache: pip
-          python-version: ${{ matrix.python_version || '3.10' }}
-
+          python-version: ${{ matrix.python-version }}
 
       - name: Install tox
         run: |
@@ -80,19 +76,9 @@ jobs:
       - name: Log installed dists
         run: python3 -m pip freeze --all
 
-      - run: ${{ matrix.command }}
-
-      - run: ${{ matrix.command2 }}
-        if: ${{ matrix.command2 }}
-
-      - run: ${{ matrix.command3 }}
-        if: ${{ matrix.command3 }}
-
-      - run: ${{ matrix.command4 }}
-        if: ${{ matrix.command4 }}
-
-      - run: ${{ matrix.command5 }}
-        if: ${{ matrix.command5 }}
+      - run: tox -e "$TOX_ENV"
+        env:
+          TOX_ENV: ${{ matrix.name }}
 
       - name: Archive logs
         uses: coactions/upload-artifact@v4
@@ -107,8 +93,8 @@ jobs:
       - name: Report failure if git reports dirty status
         run: |
           if [[ -n $(git status -s) ]]; then
-            # shellcheck disable=SC2016
             echo -n '::error file=git-status::'
+            # shellcheck disable=SC2016
             printf '### Failed as git reported modified and/or untracked files\n```\n%s\n```\n' "$(git status -s)" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 99
           fi
@@ -150,9 +136,8 @@ jobs:
 
 
       - name: Upload coverage data
-        uses: codecov/codecov-action@v5.4.3
+        uses: codecov/codecov-action@v7.1.1
         with:
-          name: ${{ matrix.name }}
           # verbose: true # optional (default = false)
           fail_ci_if_error: true
           use_oidc: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork) }} # cspell:ignore oidc

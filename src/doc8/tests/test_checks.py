@@ -13,8 +13,106 @@
 #    under the License.
 import tempfile
 import unittest
+from pathlib import Path
 
 from doc8 import checks, parser
+
+
+class TestValidity(unittest.TestCase):
+    def test_sphinx_named_literalinclude(self):
+        missing = (
+            1,
+            "D000",
+            (
+                'Indirect hyperlink target "thing" (id="thing") refers to target '
+                '"thing-code", which does not exist.'
+            ),
+        )
+        unknown = (5, "D000", 'Unknown directive type "literalinclude".')
+        tests = [
+            (
+                "named",
+                ".. literalinclude:: missing.py\n   :language: python\n   :name: Thing-Code\n",
+                True,
+                [],
+            ),
+            (
+                "argument-on-next-line",
+                ".. literalinclude::\n   missing.py\n   :name: thing-code\n",
+                True,
+                [],
+            ),
+            (
+                "different-name",
+                ".. literalinclude:: missing.py\n   :name: other\n",
+                True,
+                [missing],
+            ),
+            (
+                "missing-argument",
+                ".. literalinclude::\n   :name: thing-code\n",
+                True,
+                [missing],
+            ),
+            (
+                "directive-content",
+                ".. literalinclude:: missing.py\n\n   :name: thing-code\n",
+                True,
+                [missing],
+            ),
+            (
+                "directive-content-without-blank-line",
+                ".. literalinclude:: missing.py\n   Content\n   :name: thing-code\n",
+                True,
+                [missing],
+            ),
+            (
+                "interrupted-option-block",
+                (
+                    ".. literalinclude:: missing.py\n   :language: python\n"
+                    "   Content\n   :name: thing-code\n"
+                ),
+                True,
+                [missing],
+            ),
+            (
+                "option-continuation",
+                ".. literalinclude:: missing.py\n   :caption: example\n     :name: thing-code\n",
+                True,
+                [missing],
+            ),
+            (
+                "literal-block",
+                "Example::\n\n   .. literalinclude:: missing.py\n      :name: thing-code\n",
+                True,
+                [missing],
+            ),
+            (
+                "unrelated-directive",
+                ".. other-directive::\n   :name: thing-code\n",
+                True,
+                [missing],
+            ),
+            (
+                "no-sphinx",
+                ".. literalinclude:: missing.py\n   :name: thing-code\n",
+                False,
+                [unknown, missing],
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            rst = Path(temp_dir) / "example.rst"
+            for name, block, sphinx, want in tests:
+                with self.subTest(name=name):
+                    rst.write_text(
+                        f".. _thing: thing-code_\n\nSee thing_.\n\n{block}",
+                        encoding="utf-8",
+                    )
+                    check = checks.CheckValidity({"sphinx": sphinx})
+                    self.assertEqual(
+                        want,
+                        list(check.report_iter(parser.parse(str(rst)))),
+                    )
 
 
 class TestTrailingWhitespace(unittest.TestCase):

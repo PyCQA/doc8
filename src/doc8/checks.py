@@ -15,6 +15,8 @@
 import abc
 import collections
 import re
+import textwrap
+from itertools import takewhile
 
 from docutils import nodes as docutils_nodes
 
@@ -122,23 +124,64 @@ class CheckValidity(ContentCheck):
             r'^PEP number must be a number from 0 to 9999; "\d{1,4}#[^"]*" is invalid.',
         ),
     ]
+    _UNKNOWN_LITERALINCLUDE = 'unknown directive type "literalinclude".'
+    _DIRECTIVE_OPTION = re.compile(
+        r"^:([^:\s]+):(?=[ \t]|$)([^\n]*(?:\n[ \t]+[^\n]*)*)$",
+        re.MULTILINE,
+    )
+    _MISSING_INDIRECT_TARGET = re.compile(
+        r'^Indirect hyperlink target ".+" \(id="[^"]*"\) refers to target '
+        r'"(.+)", which does not exist\.$',
+    )
 
     def __init__(self, cfg):
         super().__init__(cfg)
         self._sphinx_mode = cfg.get("sphinx")
 
+    def _literalinclude_names(self, errors):
+        for error in errors:
+            if error.message.lower() != self._UNKNOWN_LITERALINCLUDE:
+                continue
+            for block in error.children:
+                if not isinstance(block, docutils_nodes.literal_block):
+                    continue
+                # Docutils attaches the rejected directive. Its options precede
+                # the first blank line and share the argument's indentation.
+                header, _, body = block.astext().partition("\n")
+                options = textwrap.dedent(
+                    "\n".join(takewhile(str.strip, body.splitlines())),
+                )
+                if not header.partition("::")[2].strip():
+                    argument, _, options = options.partition("\n")
+                    if not argument or argument.startswith(":"):
+                        continue  # The required filename argument is missing.
+
+                end = 0
+                names = []
+                for option in self._DIRECTIVE_OPTION.finditer(options):
+                    if option.start() != end:
+                        break  # Non-option text interrupts the option block.
+                    end = option.end() + 1
+                    if option[1].lower() == "name":
+                        names.append(option[2])
+                if end == len(options) + 1 and len(names) == 1:
+                    name = docutils_nodes.fully_normalize_name(names[0])
+                    if name:
+                        yield name
+
     def report_iter(self, parsed_file):
-        for error in parsed_file.errors:
+        errors = parsed_file.errors
+        names = set(self._literalinclude_names(errors)) if self._sphinx_mode else set()
+        for error in errors:
             if error.level not in self.WARN_LEVELS:
                 continue
-            ignore = False
             if self._sphinx_mode:
-                for m in self.SPHINX_IGNORES_REGEX:
-                    if m.match(error.message):
-                        ignore = True
-                        break
-            if not ignore:
-                yield (error.line, "D000", error.message)
+                if any(m.match(error.message) for m in self.SPHINX_IGNORES_REGEX):
+                    continue
+                target = self._MISSING_INDIRECT_TARGET.match(error.message)
+                if target and docutils_nodes.fully_normalize_name(target[1]) in names:
+                    continue
+            yield (error.line, "D000", error.message)
 
 
 class CheckMaxLineLength(ContentCheck):

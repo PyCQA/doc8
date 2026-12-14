@@ -149,11 +149,15 @@ def from_toml(fp):
     return cfg
 
 
-def extract_config(args):
+def extract_config(args, *, quiet=False):
     cfg = {}
-    for cfg_file in args["config"] or CONFIG_FILENAMES:
+    config_files = args["config"] or CONFIG_FILENAMES
+    if isinstance(config_files, (str, os.PathLike)):
+        config_files = [config_files]
+    for config_path in config_files:
+        cfg_file = os.fspath(config_path)
         if not os.path.isfile(cfg_file):
-            if args["config"]:
+            if args["config"] and not quiet:
                 print(
                     "Configuration file %s does not exist...ignoring"
                     % (args["config"]),
@@ -387,7 +391,9 @@ def doc8(args=None, **kwargs):
         result.capture = True
 
     args["ignore"] = merge_sets(args["ignore"])
-    cfg = extract_config(args)
+    if "config" in kwargs:
+        args["config"] = kwargs.pop("config")
+    cfg = extract_config(args, quiet=result.capture)
     args["ignore"].update(cfg.pop("ignore", set()))
     if "sphinx" in cfg:
         args["sphinx"] = cfg.pop("sphinx")

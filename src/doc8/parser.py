@@ -54,22 +54,17 @@ class ParsedFile:
             # mature).
             parser_cls = docutils_parser.get_parser_class("rst")
             parser = parser_cls()
-            defaults = {
-                "halt_level": 5,
-                "report_level": 5,
-                "quiet": True,
-                "file_insertion_enabled": False,
-                "traceback": True,
-                # Development use only.
-                "dump_settings": False,
-                "dump_internals": False,
-                "dump_transforms": False,
-            }
-            opt = frontend.OptionParser(components=[parser], defaults=defaults)
-            doc = utils.new_document(
-                source_path=self.filename,
-                settings=opt.get_default_values(),
-            )
+            settings = frontend.get_default_settings(parser)
+            settings.halt_level = 5
+            settings.report_level = 5
+            settings.quiet = True
+            settings.file_insertion_enabled = False
+            settings.traceback = True
+            # Development use only.
+            settings.dump_settings = False
+            settings.dump_internals = False
+            settings.dump_transforms = False
+            doc = utils.new_document(source_path=self.filename, settings=settings)
             parser.parse(self.contents, doc)
             self._doc = doc
         return self._doc

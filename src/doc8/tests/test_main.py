@@ -3,6 +3,7 @@ import shutil
 import sys
 import unittest
 from io import StringIO
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from doc8.main import doc8, from_toml, main
@@ -174,6 +175,22 @@ class TestCommandLine(unittest.TestCase):
 
 class TestApi(unittest.TestCase):
     """Test direct code invocation"""
+
+    def test_doc8__explicit_config(self):
+        with TmpFs() as tmpfs, Capture() as (out, err):
+            tmpfs.mock()
+            tmpfs.create_file("custom.ini", "[doc8]\nignore = D002\n")
+            config = Path(tmpfs.path) / "custom.ini"
+            for files in (
+                str(config),
+                config,
+                [config.with_name("missing.ini"), config],
+            ):
+                with self.subTest(config=files):
+                    result = doc8(paths=[tmpfs.path], config=files)
+                    self.assertEqual([error[3] for error in result.errors], ["D005"])
+            self.assertEqual(out.getvalue(), "")
+            self.assertEqual(err.getvalue(), "")
 
     def test_doc8__defaults__no_output_and_report_as_expected(self):
         with TmpFs() as tmpfs, Capture() as (out, err):

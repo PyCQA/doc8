@@ -1,1 +1,4 @@
+# Maintainers are documented in CONTRIBUTING.rst. Issue #178 is
+# recruiting additional maintainers; when the roster changes update
+# this file and the maintainers metadata in pyproject.toml together.
 *       @ssbarnea

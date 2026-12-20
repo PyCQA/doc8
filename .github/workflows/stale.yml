@@ -1,0 +1,45 @@
+name: stale
+
+on:
+  schedule:
+    - cron: "27 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    name: Mark stale issues and pull requests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/stale@v9
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          days-before-issue-stale: 90
+          days-before-issue-close: 14
+          days-before-pr-stale: 60
+          days-before-pr-close: 14
+          stale-issue-message: >
+            This issue has been inactive for a while. If it is still
+            relevant, please comment so it can be kept open. Otherwise it
+            will be closed automatically.
+          stale-pr-message: >
+            This pull request has been inactive for a while. If you are
+            still interested in this change, please comment or push an
+            update so it can be reviewed. Otherwise it will be closed
+            automatically.
+          close-issue-message: >
+            Closing this inactive issue. Please reopen it if it is still
+            relevant.
+          close-pr-message: >
+            Closing this inactive pull request. Please reopen it if you
+            would still like to pursue this change.
+          stale-issue-label: stale
+          stale-pr-label: stale
+          # Never auto-close the maintainer recruitment issue (#178) or
+          # other pinned / help wanted items.
+          exempt-issue-labels: "help wanted,pinned"
+          exempt-pr-labels: "help wanted,pinned"

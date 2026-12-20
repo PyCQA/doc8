@@ -134,6 +134,13 @@ configuration file will be ``sphinx`` instead).
 Option conflict resolution
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+The default file extensions, ``.rst`` and ``.txt``, are used only when no
+extensions are supplied on the command line or in configuration. Explicit
+extensions replace these defaults. To add a custom extension while keeping
+the defaults, list all of them, for example:
+``doc8 -e .rst -e .txt -e .bar .``. An empty configuration extension list
+continues to use the defaults.
+
 When the same option is passed on the command line and also via configuration
 files the following strategies are applied to resolve these types of conflicts.
 

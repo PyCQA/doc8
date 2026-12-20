@@ -215,6 +215,106 @@ class TestApi(unittest.TestCase):
         self.assertEqual(result.total_errors, 2)
 
 
+class TestExtensionSelection(unittest.TestCase):
+    """Explicit extensions replace defaults, while CLI and config still merge."""
+
+    def test_cli_and_config_extension_selection(self):
+        cases = [
+            ("defaults", None, [], {"rst", "txt"}),
+            ("cli", None, ["-e", ".bar"], {"bar"}),
+            ("repeated_cli", None, ["-e", ".bar", "-e", ".baz"], {"bar", "baz"}),
+            ("toml", '[tool.doc8]\nextension = [".bar"]\n', [], {"bar"}),
+            ("ini", "[doc8]\nextensions = .bar\n", [], {"bar"}),
+            (
+                "toml_and_cli",
+                '[tool.doc8]\nextension = [".bar"]\n',
+                ["-e", ".baz"],
+                {"bar", "baz"},
+            ),
+            (
+                "ini_and_cli",
+                "[doc8]\nextensions = .bar\n",
+                ["-e", ".baz"],
+                {"bar", "baz"},
+            ),
+            ("empty_toml", "[tool.doc8]\nextension = []\n", [], {"rst", "txt"}),
+            ("empty_ini", "[doc8]\nextensions =\n", [], {"rst", "txt"}),
+            (
+                "no_config_extensions",
+                "[tool.doc8]\nmax-line-length = 120\n",
+                [],
+                {"rst", "txt"},
+            ),
+            ("case_sensitive", None, ["-e", ".BAR"], set()),
+            ("literal_suffix", None, ["-e", "bar"], set()),
+            (
+                "duplicates",
+                '[tool.doc8]\nextension = [".bar", ".bar"]\n',
+                ["-e", ".bar"],
+                {"bar"},
+            ),
+        ]
+        for name, config, flags, expected in cases:
+            with self.subTest(name=name), TmpFs() as tmpfs:
+                for suffix in ("rst", "txt", "bar", "baz"):
+                    tmpfs.create_file(f"sample.{suffix}", "Text\n")
+                filename = (
+                    "pyproject.toml"
+                    if config and config.startswith("[tool.")
+                    else "doc8.ini"
+                )
+                config_path = os.path.join(tmpfs.path, filename)
+                if config is not None:
+                    tmpfs.create_file(filename, config)
+                with (
+                    patch("doc8.main.CONFIG_FILENAMES", [config_path]),
+                    patch("argparse._sys.argv", ["doc8", "-v", *flags, tmpfs.path]),
+                    patch("sys.stdout", new_callable=StringIO) as out,
+                    patch("sys.stderr", new_callable=StringIO) as err,
+                ):
+                    state = main()
+                selected = {
+                    os.path.basename(line.split("'", 2)[1])
+                    for line in out.getvalue().splitlines()
+                    if line.startswith("  Selecting '")
+                }
+                self.assertEqual(state, 0)
+                self.assertEqual(selected, {f"sample.{suffix}" for suffix in expected})
+                self.assertIn(
+                    f"Total files scanned = {len(expected)}\n",
+                    out.getvalue(),
+                )
+                self.assertEqual(err.getvalue(), "")
+
+    def test_api_config_and_explicit_extension_precedence(self):
+        with TmpFs() as tmpfs:
+            for suffix in ("rst", "txt", "bar", "baz"):
+                tmpfs.create_file(f"sample.{suffix}", "Text \n")
+            tmpfs.create_file("pyproject.toml", '[tool.doc8]\nextension = [".bar"]\n')
+            config_path = os.path.join(tmpfs.path, "pyproject.toml")
+            with (
+                patch("doc8.main.CONFIG_FILENAMES", [config_path]),
+                patch("sys.stdout", new_callable=StringIO) as out,
+                patch("sys.stderr", new_callable=StringIO) as err,
+            ):
+                configured = doc8(paths=[tmpfs.path])
+                overridden = doc8(paths=[tmpfs.path], extension=[".baz"])
+                empty = doc8(paths=[tmpfs.path], extension=[])
+            self.assertEqual(configured.files_selected, 1)
+            self.assertEqual(overridden.files_selected, 1)
+            self.assertEqual(empty.files_selected, 0)
+            self.assertEqual(
+                {error[1] for error in configured.errors},
+                {os.path.join(tmpfs.path, "sample.bar")},
+            )
+            self.assertEqual(
+                {error[1] for error in overridden.errors},
+                {os.path.join(tmpfs.path, "sample.baz")},
+            )
+            self.assertEqual(out.getvalue(), "")
+            self.assertEqual(err.getvalue(), "")
+
+
 class TestArguments(unittest.TestCase):
     """Test that arguments are parsed correctly"""
 
@@ -396,7 +496,6 @@ class TestArguments(unittest.TestCase):
             mock_scan.assert_called_once_with(self.get_args(max_line_length=88))
 
     def test_args__extension__overrides_default(self):
-        # ": [".rst", ".txt"],
         mock_scan = MagicMock(return_value=([], 0))
         with (
             patch("doc8.main.scan", mock_scan),
@@ -408,7 +507,7 @@ class TestArguments(unittest.TestCase):
             state = main()
             self.assertEqual(state, 0)
             mock_scan.assert_called_once_with(
-                self.get_args(extension=[".rst", ".txt", "ext1", "ext2"]),
+                self.get_args(extension=["ext1", "ext2"]),
             )
 
     def test_args__quiet__overrides_default(self):

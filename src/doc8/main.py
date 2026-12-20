@@ -326,7 +326,8 @@ def get_defaults():
         "default_extension": "",
         "file_encoding": "",
         "max_line_length": MAX_LINE_LENGTH,
-        "extension": list(FILE_PATTERNS),
+        # Apply defaults only after explicit CLI/config extensions are merged.
+        "extension": [],
         "quiet": False,
         "verbose": False,
         "version": False,
@@ -392,6 +393,8 @@ def doc8(args=None, **kwargs):
     if "sphinx" in cfg:
         args["sphinx"] = cfg.pop("sphinx")
     args["extension"].extend(cfg.pop("extension", []))
+    if not args["extension"]:
+        args["extension"] = list(FILE_PATTERNS)
     args["ignore_path"].extend(cfg.pop("ignore_path", []))
 
     cfg.setdefault("ignore_path_errors", {})
@@ -504,7 +507,7 @@ def main():
         action="append",
         metavar="extension",
         help="check file extensions of the given type"
-        " (default: %s)." % ", ".join(defaults["extension"]),
+        " (default: %s)." % ", ".join(FILE_PATTERNS),
         default=defaults["extension"],
     )
     parser.add_argument(

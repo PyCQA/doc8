@@ -118,6 +118,35 @@ test
             errors = list(check.report_iter(parsed_file))
             self.assertEqual(0, len(errors))
 
+    def test_check_wrapped_prose_after_code_block(self):
+        content = b""".. code-block:: text
+
+   The code line is preserved even when it exceeds the requested length.
+   Second code line.
+   Third code line.
+   Fourth code line.
+
+A paragraph starts here.
+A continuation line in that paragraph exceeds the requested length.
+
+A plain literal block follows::
+
+   This literal line is exempt even when it exceeds the requested length.
+
+A paragraph outside the code block is also long enough to trigger the checker.
+"""
+        conf = {"max_line_length": 65, "allow_long_titles": False}
+        with tempfile.NamedTemporaryFile(suffix=".rst") as fh:
+            fh.write(content)
+            fh.flush()
+
+            parsed_file = parser.ParsedFile(fh.name)
+            check = checks.CheckMaxLineLength(conf)
+            self.assertEqual(
+                [(9, "D001", "Line too long"), (15, "D001", "Line too long")],
+                list(check.report_iter(parsed_file)),
+            )
+
     def test_unsplittable_length(self):
         content = b"""
 ===

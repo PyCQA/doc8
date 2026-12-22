@@ -252,6 +252,15 @@ class CheckMaxLineLength(ContentCheck):
         doc = parsed_file.document
         nodes_lines, first_line = self._extract_node_lines(doc)
         directives = self._extract_directives(lines)
+        code_directives = [
+            (start, end)
+            for start, end in directives
+            if re.match(
+                r"^\s*\.\.\s+(?:code|code-block|sourcecode)::",
+                lines[start],
+                re.IGNORECASE,
+            )
+        ]
 
         def find_containing_nodes(num):
             if num < first_line and nodes_lines:
@@ -275,7 +284,19 @@ class CheckMaxLineLength(ContentCheck):
             # pylint: disable=use-a-generator
             return any([isinstance(n, types) for n in nodes])
 
-        skip_types = (docutils_nodes.target, docutils_nodes.literal_block)
+        def skip_line(node):
+            if isinstance(node, docutils_nodes.target):
+                return True
+            if not isinstance(node, docutils_nodes.literal_block):
+                return False
+            # Docutils may assign the last source line to a code directive's
+            # literal block. The scanned directive range already skips its body.
+            return not (
+                "code" in node["classes"]
+                and node.line is not None
+                and any(start <= node.line - 1 <= end for start, end in code_directives)
+            )
+
         title_types = (
             docutils_nodes.title,
             docutils_nodes.subtitle,
@@ -297,7 +318,7 @@ class CheckMaxLineLength(ContentCheck):
                 if utils.contains_url(stripped):
                     continue
                 nodes = find_containing_nodes(i + 1)
-                if any_types(nodes, skip_types):
+                if any(skip_line(node) for node in nodes):
                     continue
                 if self._allow_long_titles and any_types(nodes, title_types):
                     continue

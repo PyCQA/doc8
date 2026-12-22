@@ -131,6 +131,21 @@ An example for the ``pyproject.toml`` file::
 only variation of this being the ``no-sphinx`` option which from the
 configuration file will be ``sphinx`` instead).
 
+Sphinx source-root includes
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Sphinx treats a leading slash in an ``include`` path as relative to its
+source directory. With Docutils 0.21 or newer, set ``root_prefix`` in a
+``docutils.conf`` file in your working directory so doc8 resolves these paths
+the same way::
+
+    [general]
+    root_prefix = docs/source/
+
+Replace ``docs/source/`` with the path to your Sphinx source directory
+relative to the working directory. Doc8 still reports an error if an included
+file is missing.
+
 Option conflict resolution
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 

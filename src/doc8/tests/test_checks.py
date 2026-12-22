@@ -57,6 +57,29 @@ class TestCarriageReturn(unittest.TestCase):
             self.assertIn(code, check.REPORTS)
 
 
+class TestValidity(unittest.TestCase):
+    def test_sphinx_code_block_without_highlighting(self):
+        content = (
+            b".. code-block:: none\n\n   Text without highlighting.\n\n"
+            b".. code-block:: unknown-lexer\n\n   Text with a mistyped lexer.\n"
+        )
+        with tempfile.NamedTemporaryFile(suffix=".rst") as source:
+            source.write(content)
+            source.flush()
+            parsed_file = parser.ParsedFile(source.name)
+
+            sphinx = checks.CheckValidity({"sphinx": True})
+            strict = checks.CheckValidity({"sphinx": False})
+            self.assertEqual(
+                [(5, "D000")],
+                [(line, code) for line, code, _ in sphinx.report_iter(parsed_file)],
+            )
+            self.assertEqual(
+                [(1, "D000"), (5, "D000")],
+                [(line, code) for line, code, _ in strict.report_iter(parsed_file)],
+            )
+
+
 class TestLineLength(unittest.TestCase):
     def test_over_length(self):
         content = b"""

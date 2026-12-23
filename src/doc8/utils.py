@@ -17,7 +17,7 @@ import os
 
 
 def find_files(paths, extensions, ignored_paths):
-    extensions = set(extensions)
+    extensions = {extension.lower() for extension in extensions}
     ignored_absolute_paths = set()
     for path in ignored_paths:
         for expanded_path in glob.iglob(path):
@@ -26,7 +26,7 @@ def find_files(paths, extensions, ignored_paths):
 
     def extension_matches(path):
         _base, ext = os.path.splitext(path)
-        return ext in extensions
+        return ext.lower() in extensions
 
     def path_ignorable(path):
         path = os.path.abspath(path)

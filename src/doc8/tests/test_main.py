@@ -204,6 +204,16 @@ class TestApi(unittest.TestCase):
             self.assertEqual(err.getvalue(), "")
         self.assertEqual(result.total_errors, 2)
 
+    def test_doc8__uppercase_extension__file_is_scanned(self):
+        with TmpFs() as tmpfs, Capture() as (out, err):
+            tmpfs.create_file("invalid.RST", "D002 D005 ")
+            result = doc8(paths=[tmpfs.path])
+
+            self.assertEqual(result.files_selected, 1)
+            self.assertEqual(result.total_errors, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertEqual(err.getvalue(), "")
+
     def test_doc8__verbose__verbose_overridden(self):
         with TmpFs() as tmpfs, Capture() as (out, err):
             tmpfs.mock()

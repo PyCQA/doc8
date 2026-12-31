@@ -13,8 +13,19 @@
 #    under the License.
 import tempfile
 import unittest
+from contextlib import contextmanager
+from pathlib import Path
 
 from doc8 import checks, parser
+
+
+@contextmanager
+def _sample_file(content, suffix=""):
+    # Close the file before ParsedFile reopens it on Windows.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / f"sample{suffix}"
+        path.write_bytes(content)
+        yield str(path)
 
 
 class TestTrailingWhitespace(unittest.TestCase):
@@ -46,10 +57,8 @@ class TestCarriageReturn(unittest.TestCase):
         content = b"Windows line ending\r\nLegacy Mac line ending\r"
         content += (b"a" * 79) + b"\r\n" + b"\r"
         conf = {"max_line_length": 79}
-        with tempfile.NamedTemporaryFile() as fh:
-            fh.write(content)
-            fh.flush()
-            parsed_file = parser.ParsedFile(fh.name)
+        with _sample_file(content) as path:
+            parsed_file = parser.ParsedFile(path)
             check = checks.CheckCarriageReturn(conf)
             errors = list(check.report_iter(parsed_file))
             self.assertEqual(4, len(errors))
@@ -74,11 +83,8 @@ test
         content += b"\n"
         conf = {"max_line_length": 79, "allow_long_titles": True}
         for ext in [".rst", ".txt"]:
-            with tempfile.NamedTemporaryFile(suffix=ext) as fh:
-                fh.write(content)
-                fh.flush()
-
-                parsed_file = parser.ParsedFile(fh.name)
+            with _sample_file(content, ext) as path:
+                parsed_file = parser.ParsedFile(path)
                 check = checks.CheckMaxLineLength(conf)
                 errors = list(check.report_iter(parsed_file))
                 self.assertEqual(1, len(errors))
@@ -87,33 +93,29 @@ test
 
     def test_correct_length(self):
         conf = {"max_line_length": 79, "allow_long_titles": True}
-        with tempfile.NamedTemporaryFile(suffix=".rst") as fh:
-            fh.write(
-                b"known exploit in the wild, for example"
-                b" \xe2\x80\x93 the time"
-                b" between advance notification",
-            )
-            fh.flush()
-
-            parsed_file = parser.ParsedFile(fh.name, encoding="utf-8")
+        content = (
+            b"known exploit in the wild, for example"
+            b" \xe2\x80\x93 the time"
+            b" between advance notification"
+        )
+        with _sample_file(content, ".rst") as path:
+            parsed_file = parser.ParsedFile(path, encoding="utf-8")
             check = checks.CheckMaxLineLength(conf)
             errors = list(check.report_iter(parsed_file))
             self.assertEqual(0, len(errors))
 
     def test_ignore_code_block(self):
         conf = {"max_line_length": 79, "allow_long_titles": True}
-        with tempfile.NamedTemporaryFile(suffix=".rst") as fh:
-            fh.write(
-                b"List which contains items with code-block\n"
-                b"- this is a list item\n\n"
-                b"  .. code-block:: ini\n\n"
-                b"     this line exceeds 80 chars but should be ignored"
-                b"this line exceeds 80 chars but should be ignored"
-                b"this line exceeds 80 chars but should be ignored",
-            )
-            fh.flush()
-
-            parsed_file = parser.ParsedFile(fh.name, encoding="utf-8")
+        content = (
+            b"List which contains items with code-block\n"
+            b"- this is a list item\n\n"
+            b"  .. code-block:: ini\n\n"
+            b"     this line exceeds 80 chars but should be ignored"
+            b"this line exceeds 80 chars but should be ignored"
+            b"this line exceeds 80 chars but should be ignored"
+        )
+        with _sample_file(content, ".rst") as path:
+            parsed_file = parser.ParsedFile(path, encoding="utf-8")
             check = checks.CheckMaxLineLength(conf)
             errors = list(check.report_iter(parsed_file))
             self.assertEqual(0, len(errors))
@@ -138,27 +140,22 @@ test
         # this fact (since it has no concept of title sections).
         extensions = [(0, ".rst"), (1, ".txt")]
         for expected_errors, ext in extensions:
-            with tempfile.NamedTemporaryFile(suffix=ext) as fh:
-                fh.write(content)
-                fh.flush()
-
-                parsed_file = parser.ParsedFile(fh.name)
+            with _sample_file(content, ext) as path:
+                parsed_file = parser.ParsedFile(path)
                 check = checks.CheckMaxLineLength(conf)
                 errors = list(check.report_iter(parsed_file))
                 self.assertEqual(expected_errors, len(errors))
 
     def test_definition_term_length(self):
         conf = {"max_line_length": 79, "allow_long_titles": True}
-        with tempfile.NamedTemporaryFile(suffix=".rst") as fh:
-            fh.write(
-                b"Definition List which contains long term.\n\n"
-                b"looooooooooooooooooooooooooooooong definition term"
-                b"this line exceeds 80 chars but should be ignored\n"
-                b" this is a definition\n",
-            )
-            fh.flush()
-
-            parsed_file = parser.ParsedFile(fh.name, encoding="utf-8")
+        content = (
+            b"Definition List which contains long term.\n\n"
+            b"looooooooooooooooooooooooooooooong definition term"
+            b"this line exceeds 80 chars but should be ignored\n"
+            b" this is a definition\n"
+        )
+        with _sample_file(content, ".rst") as path:
+            parsed_file = parser.ParsedFile(path, encoding="utf-8")
             check = checks.CheckMaxLineLength(conf)
             errors = list(check.report_iter(parsed_file))
             self.assertEqual(0, len(errors))
@@ -176,10 +173,8 @@ class TestNewlineEndOfFile(unittest.TestCase):
         ]
 
         for expected_errors, line in tests:
-            with tempfile.NamedTemporaryFile() as fh:
-                fh.write(line)
-                fh.flush()
-                parsed_file = parser.ParsedFile(fh.name)
+            with _sample_file(line) as path:
+                parsed_file = parser.ParsedFile(path)
                 check = checks.CheckNewlineEndOfFile({})
                 errors = list(check.report_iter(parsed_file))
                 self.assertEqual(expected_errors, len(errors))

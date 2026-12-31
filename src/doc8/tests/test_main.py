@@ -14,8 +14,8 @@ TMPFS_DIR_NAME = ".tmp"
 OUTPUT_CMD_NO_QUIET = """\
 Scanning...
 Validating...
-{path}/invalid.rst:1: D002 Trailing whitespace
-{path}/invalid.rst:1: D005 No newline at end of file
+{invalid_path}:1: D002 Trailing whitespace
+{invalid_path}:1: D005 No newline at end of file
 ========
 Total files scanned = 1
 Total files ignored = 0
@@ -30,23 +30,23 @@ Detailed error counts:
 """
 
 OUTPUT_CMD_QUIET = """\
-{path}/invalid.rst:1: D002 Trailing whitespace
-{path}/invalid.rst:1: D005 No newline at end of file
+{invalid_path}:1: D002 Trailing whitespace
+{invalid_path}:1: D005 No newline at end of file
 """
 
 OUTPUT_CMD_VERBOSE = """\
 Scanning...
-  Selecting '{path}/invalid.rst'
+  Selecting '{invalid_path}'
 Validating...
-Validating {path}/invalid.rst (utf-8, 10 chars, 1 lines)
+Validating {invalid_path} (utf-8, 10 chars, 1 lines)
   Running check 'doc8.checks.CheckValidity'
   Running check 'doc8.checks.CheckTrailingWhitespace'
-    - {path}/invalid.rst:1: D002 Trailing whitespace
+    - {invalid_path}:1: D002 Trailing whitespace
   Running check 'doc8.checks.CheckIndentationNoTab'
   Running check 'doc8.checks.CheckCarriageReturn'
   Running check 'doc8.checks.CheckMaxLineLength'
   Running check 'doc8.checks.CheckNewlineEndOfFile'
-    - {path}/invalid.rst:1: D005 No newline at end of file
+    - {invalid_path}:1: D005 No newline at end of file
 ========
 Total files scanned = 1
 Total files ignored = 0
@@ -61,8 +61,8 @@ Detailed error counts:
 """
 
 OUTPUT_API_REPORT = """\
-{path}/invalid.rst:1: D002 Trailing whitespace
-{path}/invalid.rst:1: D005 No newline at end of file
+{invalid_path}:1: D002 Trailing whitespace
+{invalid_path}:1: D005 No newline at end of file
 ========
 Total files scanned = 1
 Total files ignored = 0
@@ -116,11 +116,12 @@ class TmpFs:
 
     def mock(self):
         """Create a file which fails on a LineCheck and a ContentCheck"""
+        self.invalid_path = os.path.join(self.path, "invalid.rst")
         self.create_file("invalid.rst", "D002 D005 ")
 
     def expected(self, template):
         """Insert the path into a template to generate an expected test value"""
-        return template.format(path=self.path)
+        return template.format(invalid_path=self.invalid_path)
 
 
 class FakeResult:
@@ -186,14 +187,14 @@ class TestApi(unittest.TestCase):
                 [
                     (
                         "doc8.checks.CheckTrailingWhitespace",
-                        f"{tmpfs.path}/invalid.rst",
+                        tmpfs.invalid_path,
                         1,
                         "D002",
                         "Trailing whitespace",
                     ),
                     (
                         "doc8.checks.CheckNewlineEndOfFile",
-                        f"{tmpfs.path}/invalid.rst",
+                        tmpfs.invalid_path,
                         1,
                         "D005",
                         "No newline at end of file",
